@@ -1,0 +1,364 @@
+openapi: 3.0.3
+info:
+  title: Calibo Attendance and Leave Tracking API
+  version: 1.1.0
+  description: REST API for Calibo AI Academy Attendance and Leave Tracking System
+servers:
+  - url: http://localhost:5000/api
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      security: []
+      summary: Authenticate a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        "200": { description: Login successful }
+        "401": { description: Invalid credentials }
+        "403": { description: Inactive account }
+  /auth/forgot-password:
+    post:
+      security: []
+      summary: Request a 6-digit password reset code
+      responses:
+        "200": { description: Reset code generated if account is active }
+  /auth/reset-password:
+    post:
+      security: []
+      summary: Reset password using verification code
+      responses:
+        "200": { description: Password reset successful }
+  /auth/profile:
+    get:
+      summary: Fetch authenticated user profile
+      responses:
+        "200": { description: Profile fetched }
+  /auth/change-password:
+    put:
+      summary: Change authenticated user's password
+      responses:
+        "200": { description: Password changed }
+  /dashboards/admin:
+    get:
+      summary: Fetch admin dashboard KPIs
+      responses:
+        "200": { description: Admin dashboard metrics }
+  /dashboards/trainer:
+    get:
+      summary: Fetch trainer dashboard KPIs
+      responses:
+        "200": { description: Trainer dashboard metrics }
+  /dashboards/learner:
+    get:
+      summary: Fetch learner dashboard KPIs and recent attendance
+      responses:
+        "200": { description: Learner dashboard metrics }
+  /batches:
+    get:
+      summary: List all batches (Admin)
+      responses:
+        "200": { description: Batch list }
+    post:
+      summary: Create a batch (Admin)
+      responses:
+        "201": { description: Batch created }
+  /batches/{id}:
+    put:
+      summary: Update a batch (Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Batch updated }
+    delete:
+      summary: Delete a batch (Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Batch deleted }
+  /batches/{id}/status:
+    patch:
+      summary: Activate, complete, or deactivate a batch (Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Batch status updated }
+  /learners:
+    get:
+      summary: List all learners (Admin)
+      responses:
+        "200": { description: Learner list }
+    post:
+      summary: Register a learner (Admin)
+      responses:
+        "201": { description: Learner registered }
+  /learners/{id}:
+    put:
+      summary: Update learner details (Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Learner updated }
+  /learners/{id}/status:
+    patch:
+      summary: Activate or deactivate a learner (Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Learner status updated }
+  /learners/assign-batch:
+    post:
+      summary: Assign learner to an active batch (Admin)
+      responses:
+        "201": { description: Learner assigned }
+  /learners/transfer-batch:
+    post:
+      summary: Transfer learner to a new batch while preserving history (Admin)
+      responses:
+        "200": { description: Learner transferred }
+  /learners/{id}/assignments:
+    get:
+      summary: Fetch learner batch assignment and transfer history (Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Learner batch history }
+  /trainers:
+    get:
+      summary: List all trainers (Admin)
+      responses:
+        "200": { description: Trainer list }
+    post:
+      summary: Register a trainer (Admin)
+      responses:
+        "201": { description: Trainer registered }
+  /trainers/{id}:
+    put:
+      summary: Update trainer details (Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Trainer updated }
+  /trainers/{id}/status:
+    patch:
+      summary: Activate or deactivate a trainer (Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Trainer status updated }
+  /trainers/assign-batch:
+    post:
+      summary: Assign trainer to an active batch (Admin)
+      responses:
+        "201": { description: Trainer assigned }
+  /trainers/unassign-batch:
+    post:
+      summary: Close an active trainer-batch assignment (Admin)
+      responses:
+        "200": { description: Trainer unassigned }
+  /trainers/{id}/assignments:
+    get:
+      summary: View trainer batch assignments (Admin / Trainer)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Trainer assignments }
+  /attendance/batches:
+    get:
+      summary: List accessible batches for attendance marking
+      parameters:
+        - { name: include_all, in: query, schema: { type: string, enum: ["0", "1"] } }
+      responses:
+        "200": { description: Accessible batches }
+  /attendance/batches/{id}/learners:
+    get:
+      summary: Fetch batch roster for a specific date
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: date, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Batch details, trainers, and learners }
+  /attendance/daily:
+    get:
+      summary: Fetch daily attendance sheet for a batch
+      parameters:
+        - { name: batch_id, in: query, required: true, schema: { type: integer } }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Daily attendance }
+  /attendance:
+    post:
+      summary: Save daily attendance for active unmarked learners
+      responses:
+        "201": { description: Attendance saved }
+  /attendance/{id}:
+    put:
+      summary: Correct an attendance record and log audit trail
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Attendance corrected }
+  /attendance/history:
+    get:
+      summary: Fetch filtered attendance history
+      parameters:
+        - { name: batch_id, in: query, schema: { type: integer } }
+        - { name: learner_id, in: query, schema: { type: integer } }
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: month, in: query, schema: { type: string, example: "2026-12" } }
+      responses:
+        "200": { description: Attendance history }
+  /attendance/audit-logs:
+    get:
+      summary: Fetch attendance correction audit logs (Admin / Trainer)
+      parameters:
+        - { name: batch_id, in: query, schema: { type: integer } }
+      responses:
+        "200": { description: Audit logs }
+  /leaves:
+    get:
+      summary: List leave applications (Admin / Trainer)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [Pending, Approved, Rejected, Cancelled] } }
+        - { name: batch_id, in: query, schema: { type: integer } }
+        - { name: learner_id, in: query, schema: { type: integer } }
+        - { name: from_date, in: query, schema: { type: string, format: date } }
+        - { name: to_date, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Leave list }
+    post:
+      summary: Submit a learner leave application (multipart/form-data)
+      responses:
+        "201": { description: Leave submitted }
+  /leaves/mine:
+    get:
+      summary: List current learner's leave applications
+      responses:
+        "200": { description: Learner leave list }
+  /leaves/{id}/cancel:
+    patch:
+      summary: Cancel a pending leave application (Learner)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Leave cancelled }
+  /leaves/{id}/document:
+    get:
+      summary: Download supporting document for a leave application
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Document file stream }
+  /leaves/{id}/decision:
+    patch:
+      summary: Approve or reject a leave application (Admin / authorized Trainer)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [Approved, Rejected] }
+                remarks: { type: string }
+      responses:
+        "200": { description: Decision recorded }
+  /leaves/notifications:
+    get:
+      summary: List notifications for the authenticated user
+      responses:
+        "200": { description: Notifications list }
+  /leaves/notifications/read-all:
+    patch:
+      summary: Mark all notifications as read
+      responses:
+        "200": { description: Notifications updated }
+  /leaves/notifications/{id}/read:
+    patch:
+      summary: Mark a single notification as read
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Notification marked read }
+  /holidays:
+    get:
+      summary: List academy holidays
+      responses:
+        "200": { description: Holiday list }
+    post:
+      summary: Add an academy holiday (Admin)
+      responses:
+        "201": { description: Holiday created }
+  /holidays/{id}:
+    put:
+      summary: Update an academy holiday (Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Holiday updated }
+    delete:
+      summary: Delete an academy holiday (Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Holiday deleted }
+  /reports:
+    get:
+      summary: Generate monthly or individual learner attendance report and CSV
+      parameters:
+        - { name: month, in: query, schema: { type: string, example: "2026-12" } }
+        - { name: batch_id, in: query, schema: { type: integer } }
+        - { name: learner_id, in: query, schema: { type: integer } }
+        - { name: format, in: query, schema: { type: string, enum: [csv] } }
+      responses:
+        "200": { description: Report or CSV export }
+  /reports/daily:
+    get:
+      summary: Generate a daily attendance report and CSV
+      parameters:
+        - { name: batch_id, in: query, required: true, schema: { type: integer } }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+        - { name: format, in: query, schema: { type: string, enum: [csv] } }
+      responses:
+        "200": { description: Daily report or CSV export }
+  /reports/batch:
+    get:
+      summary: Generate aggregated batch-wise attendance report and CSV
+      parameters:
+        - { name: month, in: query, schema: { type: string, example: "2026-12" } }
+        - { name: batch_id, in: query, schema: { type: integer } }
+        - { name: format, in: query, schema: { type: string, enum: [csv] } }
+      responses:
+        "200": { description: Batch summary report or CSV export }
+  /settings:
+    get:
+      summary: Fetch academy policy settings (Admin)
+      responses:
+        "200": { description: Academy settings }
+    put:
+      summary: Update academy policy settings (Admin)
+      responses:
+        "200": { description: Settings updated }
+  /settings/leave-approval:
+    get:
+      summary: Check trainer leave approval and correction window settings
+      responses:
+        "200": { description: Policy flags }
