@@ -18,12 +18,37 @@ const settingsRoutes = require("./routes/settingsRoutes");
 
 const authMiddleware = require("./middleware/authMiddleware");
 const roleMiddleware = require("./middleware/roleMiddleware");
+const { securityHeaders } = require("./middleware/securityMiddleware");
 
 const app = express();
+app.disable("x-powered-by");
+
+const allowedOrigins = process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean)
+    : null;
 
 // Middleware
-app.use(cors());
+app.use(securityHeaders);
+app.use(cors(allowedOrigins ? { origin: allowedOrigins } : undefined));
 app.use(express.json());
+
+// Health Check API
+app.get("/api/health", async (_req, res) => {
+    try {
+        await db.execute("SELECT 1");
+        res.status(200).json({
+            status: "ok",
+            database: "connected",
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        res.status(503).json({
+            status: "error",
+            database: "disconnected",
+            message: error.message
+        });
+    }
+});
 
 // Authentication Routes
 app.use("/api/auth", authRoutes);
@@ -116,9 +141,18 @@ app.use((err, _req, res, _next) => {
     });
 });
 
+const validateEnv = (env = process.env) => {
+    const required = ["DB_HOST", "DB_USER", "DB_NAME", "JWT_SECRET"];
+    const missing = required.filter((key) => !env[key] || !String(env[key]).trim());
+    if (missing.length > 0) {
+        throw new Error(`Missing required environment variable(s): ${missing.join(", ")}`);
+    }
+};
+
 // Test database connection
 async function startServer() {
     try {
+        validateEnv();
         const connection = await db.getConnection();
 
         console.log("MySQL Database Connected Successfully!");
@@ -141,4 +175,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { app, startServer };
+module.exports = { app, startServer, validateEnv };

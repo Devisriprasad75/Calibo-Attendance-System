@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, formatDate } from "../api";
+import { api, formatDate, notify } from "../api";
 import { AlertBanner, Modal, PageHeading, Panel, StatusBadge, Table } from "../components/Ui";
 
 export function PeoplePage({ kind }) {
@@ -10,6 +10,8 @@ export function PeoplePage({ kind }) {
   const [search, setSearch] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [editingForm, setEditingForm] = useState(null);
+  const [resetTarget, setResetTarget] = useState(null);
+  const [resetPassword, setResetPassword] = useState("");
   const [historyData, setHistoryData] = useState(null);
   const [form, setForm] = useState(
     isLearner
@@ -113,6 +115,25 @@ export function PeoplePage({ kind }) {
     }
   };
 
+  const submitPasswordReset = async (event) => {
+    event.preventDefault();
+    if (!resetTarget) return;
+    setSubmitting(true);
+    try {
+      const data = await api(`/auth/users/${resetTarget.user_id}/reset-password`, {
+        method: "PATCH",
+        body: JSON.stringify({ new_password: resetPassword })
+      });
+      notify("success", data.message || "Password reset successfully");
+      setResetTarget(null);
+      setResetPassword("");
+    } catch (err) {
+      setFeedback({ type: "error", text: err.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const filteredPeople = people.filter((person) =>
     `${person.full_name} ${person.email} ${person.batch_name || ""} ${person.assigned_batches || ""}`
       .toLowerCase()
@@ -180,10 +201,18 @@ export function PeoplePage({ kind }) {
                   ]
                 : [person.assigned_batches || <span className="muted">Unassigned</span>]),
               <StatusBadge key={`st-${person.user_id}`} value={person.is_active ? "Active" : "Inactive"} />,
-              <div className="action-group" key={person.user_id}>
+              <div className="action-group" key={person.user_id || person[isLearner ? "learner_id" : "trainer_id"]}>
                 <button className="secondary compact" onClick={() => beginEdit(person)}>Edit</button>
                 {isLearner && (
                   <button className="secondary compact" onClick={() => viewBatchHistory(person)}>History</button>
+                )}
+                {person.user_id && (
+                  <button
+                    className="secondary compact"
+                    onClick={() => { setResetTarget(person); setResetPassword(""); }}
+                  >
+                    Reset password
+                  </button>
                 )}
                 <button className="secondary compact" onClick={() => toggle(person)}>
                   {person.is_active ? "Deactivate" : "Activate"}
@@ -234,6 +263,35 @@ export function PeoplePage({ kind }) {
                 className="secondary"
                 onClick={() => { setEditingId(null); setEditingForm(null); }}
               >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {resetTarget && (
+        <Modal title={`Reset Password — ${resetTarget.full_name}`} onClose={() => setResetTarget(null)}>
+          <form onSubmit={submitPasswordReset} className="stack">
+            <dl className="details compact-details">
+              <dt>Account email</dt><dd>{resetTarget.email}</dd>
+            </dl>
+            <label>
+              <span>Temporary password</span>
+              <input
+                type="password"
+                minLength={8}
+                placeholder="Minimum 8 characters"
+                value={resetPassword}
+                onChange={(e) => setResetPassword(e.target.value)}
+                required
+              />
+            </label>
+            <div className="form-actions">
+              <button className="primary" disabled={submitting}>
+                {submitting ? "Updating..." : "Set new password"}
+              </button>
+              <button type="button" className="secondary" onClick={() => setResetTarget(null)}>
                 Cancel
               </button>
             </div>

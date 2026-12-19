@@ -1,6 +1,7 @@
 const db = require("../config/db");
 const bcrypt = require("bcryptjs");
 const { isValidDate, toDateOnly } = require("../utils/dateUtils");
+const { isValidEmail } = require("../utils/validationUtils");
 
 const getTrainers = async (req, res) => {
     try {
@@ -28,6 +29,9 @@ const registerTrainer = async (req, res) => {
     const { full_name, email, mobile, password } = req.body;
     if (!full_name || !email || !mobile || !password) {
         return res.status(400).json({ message: "All trainer fields are required" });
+    }
+    if (!isValidEmail(email)) {
+        return res.status(400).json({ message: "Please provide a valid email address" });
     }
     if (password.length < 8) {
         return res.status(400).json({ message: "Password must be at least 8 characters" });
@@ -77,6 +81,9 @@ const updateTrainer = async (req, res) => {
     const { full_name, email, mobile } = req.body;
     if (!full_name || !email || !mobile) {
         return res.status(400).json({ message: "Full name, email and mobile are required" });
+    }
+    if (!isValidEmail(email)) {
+        return res.status(400).json({ message: "Please provide a valid email address" });
     }
 
     let connection;

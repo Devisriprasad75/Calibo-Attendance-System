@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const db = require("../config/db");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const { isPositiveId } = require("../utils/dateUtils");
 
 // Login Controller
 const login = async (req, res) => {
@@ -287,4 +288,41 @@ const resetPassword = async (req, res) => {
     }
 };
 
-module.exports = { login, getProfile, changePassword, forgotPassword, resetPassword };
+const adminResetPassword = async (req, res) => {
+    const { id } = req.params;
+    const { new_password } = req.body;
+
+    if (!isPositiveId(id)) {
+        return res.status(400).json({ message: "Valid user ID is required" });
+    }
+    if (!new_password || String(new_password).length < 8) {
+        return res.status(400).json({ message: "New password must be at least 8 characters" });
+    }
+
+    try {
+        const [users] = await db.execute(
+            "SELECT user_id, email, role FROM users WHERE user_id = ?",
+            [id]
+        );
+        if (users.length === 0) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+        const passwordHash = await bcrypt.hash(String(new_password), 10);
+        await db.execute(
+            "UPDATE users SET password_hash = ? WHERE user_id = ?",
+            [passwordHash, id]
+        );
+        await db.execute(
+            "INSERT INTO notifications (user_id, message, is_read) VALUES (?, ?, 0)",
+            [id, "Your password was reset by an administrator."]
+        );
+
+        res.status(200).json({ message: `Password updated for ${users[0].email}` });
+    } catch (error) {
+        console.error("Admin Reset Password Error:", error);
+        res.status(500).json({ message: "Failed to reset user password" });
+    }
+};
+
+module.exports = { login, getProfile, changePassword, forgotPassword, resetPassword, adminResetPassword };

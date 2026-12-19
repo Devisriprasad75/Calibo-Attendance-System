@@ -78,6 +78,7 @@ See [openapi.yaml](docs/openapi.yaml).
 
 ## Architecture and requirements
 
+- [Requirements specification](docs/requirements.md)
 - [Project documentation and BRD traceability](docs/project-documentation.md)
 - [Architecture and data model](docs/architecture.md)
 - [Use case, DFD, and screen wireframes](docs/diagrams-and-wireframes.md)

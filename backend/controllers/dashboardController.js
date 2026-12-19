@@ -76,12 +76,18 @@ const adminDashboard = async (_req, res) => {
             `SELECT b.batch_id, b.batch_name, b.course_name,
                     GROUP_CONCAT(DISTINCT t.full_name ORDER BY t.full_name SEPARATOR ', ') AS assigned_trainers,
                     COUNT(DISTINCT lb.learner_id) AS learner_count,
-                    COUNT(DISTINCT a.attendance_id) AS today_marked_count
+                    COUNT(DISTINCT CASE WHEN a.attendance_date = ? THEN a.attendance_id END) AS today_marked_count,
+                    ROUND(
+                        100 * SUM(CASE WHEN h.holiday_id IS NULL THEN a.status IN ('Present', 'Late') ELSE 0 END) /
+                        NULLIF(SUM(CASE WHEN h.holiday_id IS NULL THEN a.status IN ('Present', 'Absent', 'Late') ELSE 0 END), 0),
+                        2
+                    ) AS attendance_percentage
              FROM batches b
              LEFT JOIN trainer_batches tb ON tb.batch_id = b.batch_id AND tb.assigned_to IS NULL
              LEFT JOIN trainers t ON tb.trainer_id = t.trainer_id
              LEFT JOIN learner_batches lb ON lb.batch_id = b.batch_id AND lb.assigned_to IS NULL
-             LEFT JOIN attendance a ON a.batch_id = b.batch_id AND a.attendance_date = ?
+             LEFT JOIN attendance a ON a.batch_id = b.batch_id
+             LEFT JOIN holidays h ON h.holiday_date = a.attendance_date
              WHERE b.status = 'Active'
              GROUP BY b.batch_id, b.batch_name, b.course_name
              ORDER BY b.batch_name`,

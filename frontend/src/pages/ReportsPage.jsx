@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, downloadAuthorizedFile, formatDate } from "../api";
+import { api, downloadAuthorizedFile, formatDate, notify } from "../api";
+import { BatchBarChart, StatusDonutChart } from "../components/Charts";
 import { AlertBanner, Card, PageHeading, Panel, StatusBadge, Table } from "../components/Ui";
 
 export function ReportsPage({ role }) {
@@ -160,6 +161,7 @@ export function ReportsPage({ role }) {
             ? "batch-attendance-report.csv"
             : "attendance-report.csv";
       await downloadAuthorizedFile(query, filename);
+      notify("success", `Exported ${filename}`);
     } catch (err) {
       setFeedback({ type: "error", text: err.message });
     }
@@ -234,6 +236,14 @@ export function ReportsPage({ role }) {
               <Card title="Late" value={daily.totals.late} tone="amber" />
               <Card title="On approved leave" value={daily.totals.on_leave} tone="sky" />
             </div>
+            <div className="chart-panel-box">
+              <StatusDonutChart
+                present={daily.totals.present}
+                late={daily.totals.late}
+                absent={daily.totals.absent}
+                onLeave={daily.totals.on_leave}
+              />
+            </div>
             <Table
               loading={loading}
               columns={["ID", "Learner", "Status", "Remarks"]}
@@ -277,6 +287,15 @@ export function ReportsPage({ role }) {
                 title="Average attendance"
                 value={batchReport.length ? `${(batchSummaryTotals.percentage / batchReport.length).toFixed(2)}%` : "0%"}
                 tone="indigo"
+              />
+            </div>
+            <div className="chart-panel-box">
+              <BatchBarChart
+                items={batchReport.map((row) => ({
+                  label: row.batch_name,
+                  value: row.average_attendance_percentage,
+                  caption: `${row.course_name} • ${row.total_learners} learners`
+                }))}
               />
             </div>
             <Table

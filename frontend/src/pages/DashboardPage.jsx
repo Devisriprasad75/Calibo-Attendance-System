@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 import { api, formatDate } from "../api";
-import { AlertBanner, Card, PageHeading, Panel, ProgressBar, StatusBadge, Table } from "../components/Ui";
+import { BatchBarChart, StatusDonutChart } from "../components/Charts";
+import {
+  AlertBanner,
+  Card,
+  DashboardSkeleton,
+  PageHeading,
+  Panel,
+  ProgressBar,
+  StatusBadge,
+  Table
+} from "../components/Ui";
 
 export function DashboardPage({ role, onNavigate }) {
   const [data, setData] = useState(null);
@@ -13,7 +23,7 @@ export function DashboardPage({ role, onNavigate }) {
   }, [role]);
 
   if (error) return <AlertBanner feedback={{ type: "error", text: error }} />;
-  if (!data) return <div className="loading">Loading dashboard...</div>;
+  if (!data) return <DashboardSkeleton />;
 
   if (role === "admin") {
     return (
@@ -40,19 +50,15 @@ export function DashboardPage({ role, onNavigate }) {
         </div>
         <div className="two-column equal-columns">
           <Panel
-            title="Active batches today"
-            action={<button className="secondary compact" onClick={() => onNavigate("batches")}>Manage batches</button>}
+            title="Batch attendance comparison"
+            action={<button className="secondary compact" onClick={() => onNavigate("reports")}>Full analytics</button>}
           >
-            <Table
-              columns={["Batch", "Course", "Trainers", "Learners", "Marked today"]}
-              rows={(data.batch_overview || []).map((batch) => [
-                <strong>{batch.batch_name}</strong>,
-                batch.course_name,
-                batch.assigned_trainers || <span className="muted">Unassigned</span>,
-                batch.learner_count ?? 0,
-                `${batch.today_marked_count ?? 0} / ${batch.learner_count ?? 0}`
-              ])}
-              empty="No active batches configured"
+            <BatchBarChart
+              items={(data.batch_overview || []).map((batch) => ({
+                label: batch.batch_name,
+                value: batch.attendance_percentage,
+                caption: `${batch.course_name} • ${batch.learner_count ?? 0} learners`
+              }))}
             />
           </Panel>
           <Panel
@@ -60,6 +66,7 @@ export function DashboardPage({ role, onNavigate }) {
             action={<button className="secondary compact" onClick={() => onNavigate("leaves")}>Review all</button>}
           >
             <Table
+              pageSize={5}
               columns={["Learner", "Batch", "Dates", "Type", "Reason"]}
               rows={(data.recent_pending_leaves || []).map((leave) => [
                 <strong>{leave.full_name}</strong>,
@@ -72,6 +79,22 @@ export function DashboardPage({ role, onNavigate }) {
             />
           </Panel>
         </div>
+        <Panel
+          title="Active batches today"
+          action={<button className="secondary compact" onClick={() => onNavigate("batches")}>Manage batches</button>}
+        >
+          <Table
+            columns={["Batch", "Course", "Trainers", "Learners", "Marked today"]}
+            rows={(data.batch_overview || []).map((batch) => [
+              <strong>{batch.batch_name}</strong>,
+              batch.course_name,
+              batch.assigned_trainers || <span className="muted">Unassigned</span>,
+              batch.learner_count ?? 0,
+              `${batch.today_marked_count ?? 0} / ${batch.learner_count ?? 0}`
+            ])}
+            empty="No active batches configured"
+          />
+        </Panel>
       </section>
     );
   }
@@ -97,21 +120,35 @@ export function DashboardPage({ role, onNavigate }) {
           <Card title="On leave today" value={data.today_on_leave} tone="sky" />
           <Card title="Pending leaves" value={data.pending_leave_applications} tone="amber" />
         </div>
-        <Panel
-          title="Assigned batches"
-          action={<button className="secondary compact" onClick={() => onNavigate("assigned-batches")}>View rosters</button>}
-        >
-          <Table
-            columns={["Batch", "Course", "Learners", "Status", "Attendance"]}
-            rows={(data.assigned_batches || []).map((batch) => [
-              <strong>{batch.batch_name}</strong>,
-              batch.course_name || "-",
-              batch.learner_count ?? 0,
-              <StatusBadge key={`st-${batch.batch_id}`} value={batch.status || "Active"} />,
-              batch.attendance_percentage === null ? "No attendance yet" : <strong>{batch.attendance_percentage}%</strong>
-            ])}
-          />
-        </Panel>
+        <div className="two-column equal-columns">
+          <Panel
+            title="Batch attendance overview"
+            action={<button className="secondary compact" onClick={() => onNavigate("reports")}>Batch reports</button>}
+          >
+            <BatchBarChart
+              items={(data.assigned_batches || []).map((batch) => ({
+                label: batch.batch_name,
+                value: batch.attendance_percentage,
+                caption: `${batch.course_name || "-"} • ${batch.learner_count ?? 0} learners`
+              }))}
+            />
+          </Panel>
+          <Panel
+            title="Assigned batches"
+            action={<button className="secondary compact" onClick={() => onNavigate("assigned-batches")}>View rosters</button>}
+          >
+            <Table
+              columns={["Batch", "Course", "Learners", "Status", "Attendance"]}
+              rows={(data.assigned_batches || []).map((batch) => [
+                <strong>{batch.batch_name}</strong>,
+                batch.course_name || "-",
+                batch.learner_count ?? 0,
+                <StatusBadge key={`st-${batch.batch_id}`} value={batch.status || "Active"} />,
+                batch.attendance_percentage === null ? "No attendance yet" : <strong>{batch.attendance_percentage}%</strong>
+              ])}
+            />
+          </Panel>
+        </div>
       </section>
     );
   }
@@ -137,10 +174,18 @@ export function DashboardPage({ role, onNavigate }) {
         <Card title="Approved leave" value={data.approved_leave_days} tone="sky" />
         <Card title="Pending leave" value={data.pending_leave_applications} tone="purple" />
       </div>
-      <Panel title="Attendance standing">
-        <ProgressBar value={data.attendance_percentage ?? 0} target={75} label="Overall academy attendance target" />
-      </Panel>
       <div className="two-column equal-columns">
+        <Panel title="Attendance standing">
+          <ProgressBar value={data.attendance_percentage ?? 0} target={75} label="Overall academy attendance target" />
+          <div className="chart-spacer">
+            <StatusDonutChart
+              present={data.present_days}
+              late={data.late_days}
+              absent={data.absent_days}
+              onLeave={data.approved_leave_days}
+            />
+          </div>
+        </Panel>
         <Panel title="Enrollment profile">
           <dl className="details">
             <dt>Learner ID</dt><dd>#{data.profile?.learner_id}</dd>
@@ -150,17 +195,18 @@ export function DashboardPage({ role, onNavigate }) {
             <dt>Course</dt><dd>{data.batch?.course_name || "-"}</dd>
           </dl>
         </Panel>
-        <Panel title="Recent attendance">
-          <Table
-            columns={["Date", "Status", "Remarks"]}
-            rows={(data.recent_attendance || []).map((row, idx) => [
-              formatDate(row.attendance_date),
-              <StatusBadge key={idx} value={row.status} />,
-              row.remarks || "-"
-            ])}
-          />
-        </Panel>
       </div>
+      <Panel title="Recent attendance">
+        <Table
+          pageSize={5}
+          columns={["Date", "Status", "Remarks"]}
+          rows={(data.recent_attendance || []).map((row, idx) => [
+            formatDate(row.attendance_date),
+            <StatusBadge key={idx} value={row.status} />,
+            row.remarks || "-"
+          ])}
+        />
+      </Panel>
     </section>
   );
 }

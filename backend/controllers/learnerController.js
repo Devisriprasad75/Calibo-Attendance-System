@@ -2,6 +2,7 @@
 const db = require("../config/db");
 const bcrypt = require("bcryptjs");
 const { isValidDate, isPositiveId, toDateOnly } = require("../utils/dateUtils");
+const { isValidEmail } = require("../utils/validationUtils");
 
 // ==========================================
 // 1. Get all learners
@@ -11,6 +12,7 @@ const getLearners = async (req, res) => {
         const [learners] = await db.execute(
             `SELECT
                 l.learner_id,
+                u.user_id,
                 l.full_name,
                 u.email,
                 l.mobile,
@@ -51,6 +53,12 @@ const registerLearner = async (req, res) => {
     if (!full_name || !email || !mobile || !password || !joining_date) {
         return res.status(400).json({
             message: "All fields are required"
+        });
+    }
+
+    if (!isValidEmail(email)) {
+        return res.status(400).json({
+            message: "Please provide a valid email address"
         });
     }
 
@@ -233,6 +241,12 @@ const updateLearner = async (req, res) => {
     if (!full_name || !email || !mobile || !joining_date) {
         return res.status(400).json({
             message: "All fields are required"
+        });
+    }
+
+    if (!isValidEmail(email)) {
+        return res.status(400).json({
+            message: "Please provide a valid email address"
         });
     }
 

@@ -104,7 +104,7 @@ const getDailyReport = async (req, res) => {
             const headers = ["learner_id", "full_name", "status", "remarks"];
             res.setHeader("Content-Type", "text/csv; charset=utf-8");
             res.setHeader("Content-Disposition", "attachment; filename=daily-attendance-report.csv");
-            return res.send(toCsv(headers, learners));
+            return res.send(`\uFEFF${toCsv(headers, learners)}`);
         }
 
         res.status(200).json({
@@ -231,7 +231,7 @@ const getReport = async (req, res) => {
             ];
             res.setHeader("Content-Type", "text/csv; charset=utf-8");
             res.setHeader("Content-Disposition", "attachment; filename=attendance-report.csv");
-            return res.send(toCsv(headers, report));
+            return res.send(`\uFEFF${toCsv(headers, report)}`);
         }
 
         res.status(200).json({
@@ -350,7 +350,7 @@ const getBatchReport = async (req, res) => {
             ];
             res.setHeader("Content-Type", "text/csv; charset=utf-8");
             res.setHeader("Content-Disposition", "attachment; filename=batch-attendance-report.csv");
-            return res.send(toCsv(headers, report));
+            return res.send(`\uFEFF${toCsv(headers, report)}`);
         }
 
         res.status(200).json({

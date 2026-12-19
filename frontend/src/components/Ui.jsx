@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const STATUS_VARIANTS = {
   active: "success",
@@ -40,6 +40,42 @@ export function AlertBanner({ feedback, onDismiss }) {
   );
 }
 
+export function ToastContainer() {
+  const [toasts, setToasts] = useState([]);
+
+  useEffect(() => {
+    const onToast = (event) => {
+      const item = event.detail;
+      setToasts((prev) => [...prev.slice(-3), item]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== item.id));
+      }, 4200);
+    };
+    window.addEventListener("calibo:toast", onToast);
+    return () => window.removeEventListener("calibo:toast", onToast);
+  }, []);
+
+  if (!toasts.length) return null;
+
+  return (
+    <div className="toast-stack" aria-live="polite">
+      {toasts.map((toast) => (
+        <div key={toast.id} className={`toast toast-${toast.type || "info"}`}>
+          <span>{toast.text}</span>
+          <button
+            type="button"
+            className="alert-close"
+            onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
+            aria-label="Dismiss notification"
+          >
+            ×
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function PageHeading({ title, subtitle, action }) {
   return (
     <header className="page-heading">
@@ -60,6 +96,22 @@ export function Card({ title, value, detail, tone = "indigo" }) {
       <strong>{value ?? 0}</strong>
       {detail && <small>{detail}</small>}
     </article>
+  );
+}
+
+export function DashboardSkeleton() {
+  return (
+    <section aria-busy="true" aria-label="Loading dashboard">
+      <div className="skeleton-heading skeleton-shimmer" />
+      <div className="stats-grid">
+        {Array.from({ length: 6 }).map((_, idx) => (
+          <div className="stat-card skeleton-card" key={idx}>
+            <div className="skeleton-line short skeleton-shimmer" />
+            <div className="skeleton-line tall skeleton-shimmer" />
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -113,57 +165,188 @@ export function Panel({ title, subtitle, action, children }) {
   );
 }
 
-export function Table({ columns, rows, empty = "No records found", loading = false }) {
+function extractSortText(cell) {
+  if (cell === null || cell === undefined) return "";
+  if (typeof cell === "string" || typeof cell === "number") return cell;
+  if (typeof cell === "object" && cell?.props) {
+    if ("value" in cell.props) return cell.props.value ?? "";
+    if ("children" in cell.props) return extractSortText(cell.props.children);
+  }
+  return "";
+}
+
+export function Table({ columns, rows, empty = "No records found", loading = false, pageSize = 10, sortable = true }) {
+  const [sortCol, setSortCol] = useState(null);
+  const [sortDir, setSortDir] = useState("asc");
+  const [page, setPage] = useState(1);
+
+  const toggleSort = (colIndex) => {
+    if (!sortable) return;
+    if (sortCol === colIndex) {
+      setSortDir((dir) => (dir === "asc" ? "desc" : "asc"));
+    } else {
+      setSortCol(colIndex);
+      setSortDir("asc");
+    }
+    setPage(1);
+  };
+
+  let displayRows = rows;
+  if (sortable && sortCol !== null) {
+    displayRows = [...rows].sort((a, b) => {
+      const av = extractSortText(a[sortCol]);
+      const bv = extractSortText(b[sortCol]);
+      const an = Number(String(av).replace(/[#%]/g, ""));
+      const bn = Number(String(bv).replace(/[#%]/g, ""));
+      let cmp;
+      if (av !== "" && bv !== "" && !Number.isNaN(an) && !Number.isNaN(bn)) {
+        cmp = an - bn;
+      } else {
+        cmp = String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: "base" });
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }
+
+  const totalPages = Math.max(1, Math.ceil(displayRows.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * pageSize;
+  const pagedRows = displayRows.slice(startIdx, startIdx + pageSize);
+
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column}>{column}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {loading ? (
+    <div className="table-container">
+      <div className="table-wrap">
+        <table>
+          <thead>
             <tr>
-              <td colSpan={columns.length} className="empty">
-                Loading records...
-              </td>
+              {columns.map((column, colIdx) => {
+                const isAction = /^(action|actions)$/i.test(column);
+                const canSort = sortable && !isAction;
+                return (
+                  <th key={column}>
+                    {canSort ? (
+                      <button
+                        type="button"
+                        className={`th-sort-btn ${sortCol === colIdx ? "active" : ""}`}
+                        onClick={() => toggleSort(colIdx)}
+                      >
+                        <span>{column}</span>
+                        <span className="sort-indicator">
+                          {sortCol === colIdx ? (sortDir === "asc" ? "▲" : "▼") : "⇅"}
+                        </span>
+                      </button>
+                    ) : (
+                      column
+                    )}
+                  </th>
+                );
+              })}
             </tr>
-          ) : rows.length ? (
-            rows.map((row, index) => (
-              <tr key={index}>
-                {row.map((cell, cellIndex) => (
-                  <td key={cellIndex}>{cell}</td>
-                ))}
+          </thead>
+          <tbody>
+            {loading ? (
+              Array.from({ length: 4 }).map((_, rIdx) => (
+                <tr key={`skel-${rIdx}`}>
+                  {columns.map((col) => (
+                    <td key={`${rIdx}-${col}`}>
+                      <div className="skeleton-line skeleton-shimmer" />
+                    </td>
+                  ))}
+                </tr>
+              ))
+            ) : pagedRows.length ? (
+              pagedRows.map((row, index) => (
+                <tr key={startIdx + index}>
+                  {row.map((cell, cellIndex) => (
+                    <td key={cellIndex}>{cell}</td>
+                  ))}
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan={columns.length} className="empty">
+                  {empty}
+                </td>
               </tr>
-            ))
-          ) : (
-            <tr>
-              <td colSpan={columns.length} className="empty">
-                {empty}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {!loading && displayRows.length > pageSize && (
+        <div className="table-pagination">
+          <span className="muted">
+            Showing {startIdx + 1}–{Math.min(startIdx + pageSize, displayRows.length)} of {displayRows.length}
+          </span>
+          <div className="action-group">
+            <button
+              type="button"
+              className="secondary compact"
+              disabled={safePage <= 1}
+              onClick={() => setPage(safePage - 1)}
+            >
+              Prev
+            </button>
+            <span className="page-indicator">
+              Page {safePage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              className="secondary compact"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage(safePage + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 export function Modal({ title, onClose, children, wide = false }) {
+  const cardRef = useRef(null);
+
   useEffect(() => {
+    const previouslyFocused = document.activeElement;
+    const focusables = cardRef.current?.querySelectorAll(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    );
+    focusables?.[0]?.focus();
+
     const onKeyDown = (event) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key === "Tab" && focusables && focusables.length > 0) {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (previouslyFocused && typeof previouslyFocused.focus === "function") {
+        previouslyFocused.focus();
+      }
+    };
   }, [onClose]);
 
   return (
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
-      <div className={`modal-card ${wide ? "modal-wide" : ""}`} onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={cardRef}
+        className={`modal-card ${wide ? "modal-wide" : ""}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <header className="modal-header">
           <h2>{title}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close modal">

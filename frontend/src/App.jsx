@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import "./App.css";
 import { api } from "./api";
-import { NavIcon } from "./components/Ui";
+import { NavIcon, ToastContainer } from "./components/Ui";
 import { LoginPage } from "./pages/LoginPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { BatchesPage } from "./pages/BatchesPage";
@@ -56,12 +56,23 @@ const NAV_BY_ROLE = {
   ]
 };
 
+function readHashPage() {
+  const raw = window.location.hash.replace(/^#\/?/, "").trim();
+  return raw || "dashboard";
+}
+
 function App() {
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("user") || "null"));
-  const [page, setPage] = useState("dashboard");
+  const [page, setPage] = useState(readHashPage);
   const [unreadCount, setUnreadCount] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sessionNotice, setSessionNotice] = useState("");
+
+  useEffect(() => {
+    const onHashChange = () => setPage(readHashPage());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   useEffect(() => {
     const onUnauthorized = (event) => {
@@ -69,6 +80,7 @@ function App() {
       localStorage.removeItem("user");
       setUnreadCount(0);
       setPage("dashboard");
+      window.location.hash = "#/dashboard";
       setMobileMenuOpen(false);
       setSessionNotice(event.detail || "Your session expired. Please sign in again.");
       setUser(null);
@@ -87,6 +99,7 @@ function App() {
   const handleLogin = (loggedInUser) => {
     setSessionNotice("");
     setPage("dashboard");
+    window.location.hash = "#/dashboard";
     setMobileMenuOpen(false);
     setUser(loggedInUser);
   };
@@ -100,6 +113,7 @@ function App() {
 
   const navigate = (nextPage) => {
     setPage(nextPage);
+    window.location.hash = `#/${nextPage}`;
     setMobileMenuOpen(false);
   };
 
@@ -108,6 +122,7 @@ function App() {
     localStorage.removeItem("user");
     setUnreadCount(0);
     setPage("dashboard");
+    window.location.hash = "#/dashboard";
     setMobileMenuOpen(false);
     setSessionNotice("");
     setUser(null);
@@ -213,6 +228,7 @@ function App() {
         </header>
         {content}
       </main>
+      <ToastContainer />
     </div>
   );
 }

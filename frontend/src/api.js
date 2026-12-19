@@ -1,4 +1,13 @@
-export const API = "http://localhost:5000/api";
+export const API = import.meta.env.VITE_API_URL || "/api";
+
+export function notify(type, text) {
+  if (!text) return;
+  window.dispatchEvent(
+    new CustomEvent("calibo:toast", {
+      detail: { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, type, text }
+    })
+  );
+}
 
 export function api(path, options = {}) {
   const token = localStorage.getItem("token");

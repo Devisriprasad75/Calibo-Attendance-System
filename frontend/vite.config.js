@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     allowedHosts: [
-      'radios-purchase-cio-imagination.trycloudflare.com'
+      '.trycloudflare.com'
     ],
     proxy: {
       '/api': {
