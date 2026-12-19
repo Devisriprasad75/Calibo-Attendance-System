@@ -12,18 +12,23 @@ A responsive role-based attendance and leave management application built with R
 
 ### 1. Database
 
-Create MySQL and apply the schema:
+Import the all-in-one database script (creates `calibo_attendance`, all 14 tables, default settings, and demo data with ready-to-use hashed passwords):
+
+```powershell
+mysql -u root -p < backend/scripts/calibo_attendance.sql
+```
+
+Or run the schema and seed scripts separately:
 
 ```powershell
 mysql -u root -p < backend/scripts/schema.sql
+mysql -u root -p calibo_attendance < backend/scripts/seed.sql
 ```
 
-Load realistic demonstration data and set the known demo passwords:
+Optional — reset demo user passwords back to defaults (`Admin@123`, `Trainer@123`, `Learner@123`, etc.) anytime:
 
 ```powershell
-mysql -u root -p calibo_attendance < backend/scripts/seed.sql
-cd backend
-node scripts/setupPasswords.js
+node backend/scripts/setupPasswords.js
 ```
 
 Apply additional migrations if upgrading an existing database:

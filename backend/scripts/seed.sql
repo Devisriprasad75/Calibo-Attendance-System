@@ -2,12 +2,12 @@ USE calibo_attendance;
 
 INSERT INTO users (email, password_hash, role, is_active)
 VALUES
-    ('admin@calibo.com', 'TEMP_PASSWORD_SET_BY_SETUP_SCRIPT', 'admin', 1),
-    ('trainer1@calibo.com', 'TEMP_PASSWORD_SET_BY_SETUP_SCRIPT', 'trainer', 1),
-    ('trainer2@calibo.com', 'TEMP_PASSWORD_SET_BY_SETUP_SCRIPT', 'trainer', 1),
-    ('learner1@calibo.com', 'TEMP_PASSWORD_SET_BY_SETUP_SCRIPT', 'learner', 1),
-    ('learner2@calibo.com', 'TEMP_PASSWORD_SET_BY_SETUP_SCRIPT', 'learner', 1),
-    ('learner3@calibo.com', 'TEMP_PASSWORD_SET_BY_SETUP_SCRIPT', 'learner', 1)
+    ('admin@calibo.com', '$2b$10$bR.AnZDsF4Ox95kpUnHuMu.AAxFgjxi57cnh5nG6odH7ZbR3czKAS', 'admin', 1),
+    ('trainer1@calibo.com', '$2b$10$wWSP7Qu7IzUJT4p6EJJgn.bKJpQCBt35GKc.XKxmf.vMvj/SxSYB2', 'trainer', 1),
+    ('trainer2@calibo.com', '$2b$10$wFyriAHLi/npl/VlZc6M4eutvqt2/EWoRWQgw5wBz9YYW/HUnkvCi', 'trainer', 1),
+    ('learner1@calibo.com', '$2b$10$yuh7K9KP0cHMR6ivoebfR.ry1lNGpo7Gw/oca3Zj9R/vJ79k/WjXi', 'learner', 1),
+    ('learner2@calibo.com', '$2b$10$pI35vvLlHdXG00gzZ2Jdh.MOtPL8quhkx2HGOR/oP3RQ1UARv4OXW', 'learner', 1),
+    ('learner3@calibo.com', '$2b$10$c0cZOIkwb2ojwoG.IDnkO..FcDShVTWeeRwmeri1KcnOnW0j3A1YG', 'learner', 1)
 ON DUPLICATE KEY UPDATE email = VALUES(email);
 
 INSERT IGNORE INTO trainers (user_id, full_name, mobile)

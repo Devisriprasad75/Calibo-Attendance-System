@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import "./App.css";
 import { api } from "./api";
 import { NavIcon, ToastContainer } from "./components/Ui";
+import { BrandLogo } from "./components/BrandLogo";
 import { LoginPage } from "./pages/LoginPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { BatchesPage } from "./pages/BatchesPage";
@@ -152,9 +153,9 @@ function App() {
       )}
       <aside className={`sidebar ${mobileMenuOpen ? "open" : ""}`}>
         <div className="sidebar-brand">
-          <div className="brand-mark small">C</div>
+          <BrandLogo className="brand-mark small" />
           <div className="sidebar-brand-text">
-            <strong>Calibo AI</strong>
+            <strong>Calibo AI Academy</strong>
             <span>Attendance Portal</span>
           </div>
           <button

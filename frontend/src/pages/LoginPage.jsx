@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { AlertBanner } from "../components/Ui";
+import { BrandLogo } from "../components/BrandLogo";
 
 export function LoginPage({ onLogin, initialNotice = "" }) {
   const [email, setEmail] = useState("");
@@ -88,7 +89,7 @@ export function LoginPage({ onLogin, initialNotice = "" }) {
       <section className="login-shell">
         <div className="login-showcase">
           <div className="login-brand">
-            <div className="login-brand-mark">C</div>
+            <BrandLogo className="login-brand-mark" />
             <div>
               <strong>Calibo AI Academy</strong>
               <span>Attendance & Leave Portal</span>
@@ -106,7 +107,7 @@ export function LoginPage({ onLogin, initialNotice = "" }) {
         </div>
         <div className="login-card">
           <div className="mobile-login-brand">
-            <div className="login-brand-mark small-mark">C</div>
+            <BrandLogo className="login-brand-mark small-mark" />
             <div>
               <strong>Calibo AI Academy</strong>
               <span>Attendance & Leave Portal</span>

@@ -127,9 +127,9 @@ sequenceDiagram
 
 ```text
 +-------------------------------------------------------------------------+
-| [C] Calibo AI       |  Academic workspace         [ROLE] user@calibo.com|
-| Attendance System   +---------------------------------------------------+
-| ------------------- |  CALIBO AI ACADEMY                                |
+| [C] Calibo AI Academy| Academic workspace        [ROLE] user@calibo.com |
+| Attendance System    +--------------------------------------------------+
+| -------------------- | CALIBO AI ACADEMY                                |
 | > Dashboard         |  Page Title                        Subtitle text  |
 |   Batches / ...     | ------------------------------------------------- |
 |   Attendance        |  [KPI Card 1] [KPI Card 2] [KPI Card 3] [KPI 4]   |

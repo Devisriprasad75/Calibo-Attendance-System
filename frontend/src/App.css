@@ -114,20 +114,27 @@ button:disabled {
 .brand-mark {
   width: 44px;
   height: 44px;
+  flex-shrink: 0;
+  padding: 4px;
   border-radius: 12px;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, #6366f1, #2563eb);
-  color: #fff;
-  font-size: 20px;
-  font-weight: 800;
-  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.35);
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22);
+}
+
+.login-brand-mark svg,
+.brand-mark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .brand-mark.small {
   width: 38px;
   height: 38px;
-  font-size: 17px;
+  padding: 3px;
   border-radius: 10px;
   box-shadow: none;
 }
@@ -360,9 +367,9 @@ button:disabled {
 .login-brand-mark.small-mark {
   width: 36px;
   height: 36px;
-  font-size: 17px;
+  padding: 3px;
   border-radius: 10px;
-  box-shadow: none;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
 }
 
 .sidebar nav {
