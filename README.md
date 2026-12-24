@@ -2,17 +2,20 @@
 
 A responsive role-based attendance and leave management application built with React, Node.js/Express, JWT, and MySQL.
 
-## Roles
+- **Live Website:** https://calibo-attendance-system-web.onrender.com/
 
-- **Admin:** manage batches, trainers, learners, assignments, holidays, leave decisions, reports, and settings.
-- **Trainer:** view assigned batches, mark attendance, review assigned leave requests, and generate batch reports.
-- **Learner:** view attendance, apply for leave, track leave decisions, receive notifications, and export personal reports.
+## Roles & Key Features
 
-## Setup
+- **Admin:** manage batches, trainers, learners (including **Bulk CSV Import**, **Single & Bulk Delete**, sequential `S.No`, and password reset), assignments, batch transfers, holidays, leave decisions, analytics charts, Audit Logs, and Academy settings.
+- **Trainer:** view assigned batches, mark and correct daily attendance, review assigned leave requests, and generate batch reports.
+- **Learner:** view personal dashboard and monthly attendance calendar, apply for Full/Half-Day leave with supporting document upload, track leave decisions, and receive notifications.
+- **Reports & Exports:** Daily, Monthly, Batch-wise, and Individual Learner attendance reports with **Excel-safe CSV export** and **Printable PDF Report Export** (`Save as PDF`).
+
+## Local Setup
 
 ### 1. Database
 
-Import the all-in-one database script (creates `calibo_attendance`, all 14 tables, default settings, and demo data with ready-to-use hashed passwords):
+Import the all-in-one database script (creates `calibo_attendance`, all 14 tables, default settings, and initial sample records):
 
 ```powershell
 mysql -u root -p < backend/scripts/calibo_attendance.sql
@@ -25,7 +28,7 @@ mysql -u root -p < backend/scripts/schema.sql
 mysql -u root -p calibo_attendance < backend/scripts/seed.sql
 ```
 
-Optional — reset demo user passwords back to defaults (`Admin@123`, `Trainer@123`, `Learner@123`, etc.) anytime:
+Optional — reset seeded user passwords anytime:
 
 ```powershell
 node backend/scripts/setupPasswords.js
@@ -48,7 +51,7 @@ npm install
 npm start
 ```
 
-Update `backend/.env` with the local MySQL credentials.
+Update `backend/.env` with your local MySQL credentials and `JWT_SECRET`.
 
 ### 3. Frontend
 
@@ -58,7 +61,21 @@ npm install
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal. The frontend expects the backend at `http://localhost:5000/api`.
+Open the Vite URL shown in the terminal. In local development, the frontend proxies `/api` requests to `http://localhost:5000`.
+
+## Cloud Deployment (Render + TiDB Cloud)
+
+The repository includes [render.yaml](render.yaml) for deploying the backend Web Service and frontend Static Site on Render alongside a MySQL-compatible **TiDB Cloud Starter** database:
+
+1. **Database (TiDB Cloud):** Create a free Starter cluster, import [calibo_attendance.sql](backend/scripts/calibo_attendance.sql) in TiDB SQL Editor, and note your Host, Port (`4000`), User, and generated Password.
+2. **Backend Web Service (Render, root `backend`):**
+   - Build command: `npm install` | Start command: `npm start` | Health check: `/api/health`
+   - Environment variables: `NODE_ENV=production`, `DB_HOST`, `DB_PORT=4000`, `DB_USER`, `DB_PASSWORD`, `DB_NAME=calibo_attendance`, `DB_SSL=true`, `DB_SSL_REJECT_UNAUTHORIZED=true`, `JWT_SECRET`, and `CORS_ORIGIN` (set to your frontend URL with no trailing `/`).
+3. **Frontend Static Site (Render, root `frontend`):**
+   - Build command: `npm install && npm run build` | Publish directory: `dist`
+   - Environment variable: `VITE_API_URL=https://<your-backend-service>.onrender.com/api`
+
+*(Note: Free Render Web Services sleep after ~15 minutes of inactivity, so the first request after idle takes ~30–50 seconds to wake up.)*
 
 ## Validation
 
@@ -88,3 +105,4 @@ See [openapi.yaml](docs/openapi.yaml).
 - [Architecture and data model](docs/architecture.md)
 - [Use case, DFD, and screen wireframes](docs/diagrams-and-wireframes.md)
 - [Database schema](backend/scripts/schema.sql)
+- [Render Blueprint](render.yaml)
