@@ -7,15 +7,24 @@ const getBatches = async (req, res) => {
     try {
         const [batches] = await db.execute(
             `SELECT b.*,
-                    GROUP_CONCAT(DISTINCT t.full_name ORDER BY t.full_name SEPARATOR ', ') AS assigned_trainers,
-                    COUNT(DISTINCT lb.learner_id) AS learner_count
+                    tr.assigned_trainers,
+                    COALESCE(lr.learner_count, 0) AS learner_count
              FROM batches b
-             LEFT JOIN trainer_batches tb
-               ON tb.batch_id = b.batch_id AND tb.assigned_to IS NULL
-             LEFT JOIN trainers t ON tb.trainer_id = t.trainer_id
-             LEFT JOIN learner_batches lb
-               ON lb.batch_id = b.batch_id AND lb.assigned_to IS NULL
-             GROUP BY b.batch_id
+             LEFT JOIN (
+                 SELECT tb.batch_id,
+                        GROUP_CONCAT(DISTINCT t.full_name ORDER BY t.full_name SEPARATOR ', ') AS assigned_trainers
+                 FROM trainer_batches tb
+                 JOIN trainers t ON tb.trainer_id = t.trainer_id
+                 WHERE tb.assigned_to IS NULL
+                 GROUP BY tb.batch_id
+             ) tr ON tr.batch_id = b.batch_id
+             LEFT JOIN (
+                 SELECT lb.batch_id,
+                        COUNT(DISTINCT lb.learner_id) AS learner_count
+                 FROM learner_batches lb
+                 WHERE lb.assigned_to IS NULL
+                 GROUP BY lb.batch_id
+             ) lr ON lr.batch_id = b.batch_id
              ORDER BY b.batch_id DESC`
         );
 

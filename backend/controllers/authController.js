@@ -106,14 +106,14 @@ const getProfile = async (req, res) => {
             if (rows.length) profile = { ...profile, ...rows[0] };
         } else if (profile.role === "trainer") {
             const [rows] = await db.execute(
-                `SELECT t.*,
+                `SELECT t.trainer_id, t.user_id, t.full_name, t.mobile,
                         GROUP_CONCAT(DISTINCT b.batch_name ORDER BY b.batch_name SEPARATOR ', ') AS assigned_batches
                  FROM trainers t
                  LEFT JOIN trainer_batches tb
                    ON tb.trainer_id = t.trainer_id AND tb.assigned_to IS NULL
                  LEFT JOIN batches b ON tb.batch_id = b.batch_id
                  WHERE t.user_id = ?
-                 GROUP BY t.trainer_id`,
+                 GROUP BY t.trainer_id, t.user_id, t.full_name, t.mobile`,
                 [profile.user_id]
             );
             if (rows.length) profile = { ...profile, ...rows[0] };

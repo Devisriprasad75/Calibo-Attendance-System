@@ -74,22 +74,39 @@ const adminDashboard = async (_req, res) => {
 
         const [batchOverview] = await db.execute(
             `SELECT b.batch_id, b.batch_name, b.course_name,
-                    GROUP_CONCAT(DISTINCT t.full_name ORDER BY t.full_name SEPARATOR ', ') AS assigned_trainers,
-                    COUNT(DISTINCT lb.learner_id) AS learner_count,
-                    COUNT(DISTINCT CASE WHEN a.attendance_date = ? THEN a.attendance_id END) AS today_marked_count,
-                    ROUND(
-                        100 * SUM(CASE WHEN h.holiday_id IS NULL THEN a.status IN ('Present', 'Late') ELSE 0 END) /
-                        NULLIF(SUM(CASE WHEN h.holiday_id IS NULL THEN a.status IN ('Present', 'Absent', 'Late') ELSE 0 END), 0),
-                        2
-                    ) AS attendance_percentage
+                    tr.assigned_trainers,
+                    COALESCE(lr.learner_count, 0) AS learner_count,
+                    COALESCE(att.today_marked_count, 0) AS today_marked_count,
+                    att.attendance_percentage
              FROM batches b
-             LEFT JOIN trainer_batches tb ON tb.batch_id = b.batch_id AND tb.assigned_to IS NULL
-             LEFT JOIN trainers t ON tb.trainer_id = t.trainer_id
-             LEFT JOIN learner_batches lb ON lb.batch_id = b.batch_id AND lb.assigned_to IS NULL
-             LEFT JOIN attendance a ON a.batch_id = b.batch_id
-             LEFT JOIN holidays h ON h.holiday_date = a.attendance_date
+             LEFT JOIN (
+                 SELECT tb.batch_id,
+                        GROUP_CONCAT(DISTINCT t.full_name ORDER BY t.full_name SEPARATOR ', ') AS assigned_trainers
+                 FROM trainer_batches tb
+                 JOIN trainers t ON tb.trainer_id = t.trainer_id
+                 WHERE tb.assigned_to IS NULL
+                 GROUP BY tb.batch_id
+             ) tr ON tr.batch_id = b.batch_id
+             LEFT JOIN (
+                 SELECT lb.batch_id,
+                        COUNT(DISTINCT lb.learner_id) AS learner_count
+                 FROM learner_batches lb
+                 WHERE lb.assigned_to IS NULL
+                 GROUP BY lb.batch_id
+             ) lr ON lr.batch_id = b.batch_id
+             LEFT JOIN (
+                 SELECT a.batch_id,
+                        COUNT(DISTINCT CASE WHEN a.attendance_date = ? THEN a.attendance_id END) AS today_marked_count,
+                        ROUND(
+                            100 * SUM(CASE WHEN h.holiday_id IS NULL AND a.status IN ('Present', 'Late') THEN 1 ELSE 0 END) /
+                            NULLIF(SUM(CASE WHEN h.holiday_id IS NULL AND a.status IN ('Present', 'Absent', 'Late') THEN 1 ELSE 0 END), 0),
+                            2
+                        ) AS attendance_percentage
+                 FROM attendance a
+                 LEFT JOIN holidays h ON h.holiday_date = a.attendance_date
+                 GROUP BY a.batch_id
+             ) att ON att.batch_id = b.batch_id
              WHERE b.status = 'Active'
-             GROUP BY b.batch_id, b.batch_name, b.course_name
              ORDER BY b.batch_name`,
             [today]
         );
@@ -129,32 +146,37 @@ const trainerDashboard = async (req, res) => {
         const today = getToday();
 
         const [batches] = await db.execute(
-            `SELECT b.batch_id, b.batch_name, b.course_name, b.status,
-                    (SELECT COUNT(DISTINCT lb.learner_id)
-                     FROM learner_batches lb
-                     JOIN learners l ON l.learner_id = lb.learner_id
-                     JOIN users u ON u.user_id = l.user_id
-                     WHERE lb.batch_id = b.batch_id
-                       AND u.is_active = 1
-                       AND lb.assigned_from <= ?
-                       AND (lb.assigned_to IS NULL OR lb.assigned_to >= ?)) AS learner_count,
-                    ROUND(
-                        100 * SUM(a.status IN ('Present', 'Late')) /
-                        NULLIF(SUM(a.status IN ('Present', 'Absent', 'Late')), 0),
-                        2
-                    ) AS attendance_percentage
+            `SELECT DISTINCT b.batch_id, b.batch_name, b.course_name, b.status,
+                    COALESCE(lc.learner_count, 0) AS learner_count,
+                    att.attendance_percentage
              FROM trainer_batches tb
              JOIN batches b ON tb.batch_id = b.batch_id
-             LEFT JOIN attendance a
-               ON a.batch_id = b.batch_id
-              AND NOT EXISTS (
-                  SELECT 1 FROM holidays h WHERE h.holiday_date = a.attendance_date
-              )
+             LEFT JOIN (
+                 SELECT lb.batch_id, COUNT(DISTINCT lb.learner_id) AS learner_count
+                 FROM learner_batches lb
+                 JOIN learners l ON l.learner_id = lb.learner_id
+                 JOIN users u ON u.user_id = l.user_id
+                 WHERE u.is_active = 1
+                   AND lb.assigned_from <= ?
+                   AND (lb.assigned_to IS NULL OR lb.assigned_to >= ?)
+                 GROUP BY lb.batch_id
+             ) lc ON lc.batch_id = b.batch_id
+             LEFT JOIN (
+                 SELECT a.batch_id,
+                        ROUND(
+                            100 * SUM(CASE WHEN a.status IN ('Present', 'Late') THEN 1 ELSE 0 END) /
+                            NULLIF(SUM(CASE WHEN a.status IN ('Present', 'Absent', 'Late') THEN 1 ELSE 0 END), 0),
+                            2
+                        ) AS attendance_percentage
+                 FROM attendance a
+                 LEFT JOIN holidays h ON h.holiday_date = a.attendance_date
+                 WHERE h.holiday_id IS NULL
+                 GROUP BY a.batch_id
+             ) att ON att.batch_id = b.batch_id
              WHERE tb.trainer_id = ?
                AND b.status = 'Active'
                AND tb.assigned_from <= ?
                AND (tb.assigned_to IS NULL OR tb.assigned_to >= ?)
-             GROUP BY b.batch_id, b.batch_name, b.course_name, b.status
              ORDER BY b.batch_name`,
             [today, today, trainerId, today, today]
         );
