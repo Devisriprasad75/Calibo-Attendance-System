@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, downloadAuthorizedFile, formatDate, notify } from "../api";
 import { BatchBarChart, StatusDonutChart } from "../components/Charts";
 import { AlertBanner, Card, PageHeading, Panel, StatusBadge, Table } from "../components/Ui";
+import { printAttendancePdf } from "../utils/pdfReport";
 
 export function ReportsPage({ role }) {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -167,6 +168,45 @@ export function ReportsPage({ role }) {
     }
   };
 
+  const exportPdf = () => {
+    setFeedback(null);
+    if (reportType === "daily" && (!batchId || !daily)) {
+      setFeedback({ type: "info", text: "Select a batch and load the daily report before exporting PDF." });
+      return;
+    }
+    if (reportType === "individual" && role !== "learner" && !learnerId) {
+      setFeedback({ type: "info", text: "Select a learner before exporting the individual PDF report." });
+      return;
+    }
+    if (reportType === "monthly" && report.length === 0) {
+      setFeedback({ type: "info", text: "No monthly report rows available to export." });
+      return;
+    }
+    if (reportType === "batch" && batchReport.length === 0) {
+      setFeedback({ type: "info", text: "No batch report rows available to export." });
+      return;
+    }
+    if (reportType === "individual" && report.length === 0) {
+      setFeedback({ type: "info", text: "No individual report data available to export." });
+      return;
+    }
+
+    const selectedBatch = batches.find((b) => String(b.batch_id) === String(batchId));
+    printAttendancePdf({
+      reportType,
+      month,
+      date,
+      batchLabel: selectedBatch ? selectedBatch.batch_name : "All batches",
+      report,
+      batchReport,
+      daily,
+      attendanceHistory,
+      leaveHistory,
+      formatDate
+    });
+    notify("info", "Opening formatted PDF print dialog (choose 'Save as PDF')");
+  };
+
   const batchSummaryTotals = batchReport.reduce(
     (total, row) => ({
       learners: total.learners + Number(row.total_learners || 0),
@@ -183,7 +223,15 @@ export function ReportsPage({ role }) {
     <section>
       <PageHeading title="Reports & Analytics" subtitle="Daily, monthly, batch-wise, and individual attendance reports" />
       <AlertBanner feedback={feedback} onDismiss={() => setFeedback(null)} />
-      <Panel title="Attendance reports" action={<button className="secondary" onClick={exportCsv}>Export CSV</button>}>
+      <Panel
+        title="Attendance reports"
+        action={
+          <div className="panel-action-row">
+            <button type="button" className="secondary" onClick={exportCsv}>Export CSV</button>
+            <button type="button" className="primary" onClick={exportPdf}>Export PDF</button>
+          </div>
+        }
+      >
         <div className="toolbar">
           {role !== "learner" && (
             <label>

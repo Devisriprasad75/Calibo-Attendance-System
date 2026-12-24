@@ -3,6 +3,7 @@ const db = require("../config/db");
 const bcrypt = require("bcryptjs");
 const { isValidDate, isPositiveId, toDateOnly } = require("../utils/dateUtils");
 const { isValidEmail } = require("../utils/validationUtils");
+const { parseCsv } = require("../utils/csvUtils");
 
 // ==========================================
 // 1. Get all learners
@@ -561,6 +562,368 @@ const getLearnerAssignments = async (req, res) => {
     }
 };
 
+const validateImportRow = (rawRow, defaultPassword, seenEmails) => {
+    const rowNum = rawRow._rowNumber;
+    const full_name = (rawRow.full_name || rawRow.name || "").trim();
+    const email = (rawRow.email || "").trim();
+    const mobile = (rawRow.mobile || rawRow.mobile_number || rawRow.phone || "").trim();
+    const joining_date = (rawRow.joining_date || rawRow.joined || "").trim();
+    const password = String(rawRow.password || defaultPassword || "");
+    const batch_name = (rawRow.batch_name || rawRow.batch || "").trim();
+    const batch_id_raw = (rawRow.batch_id || "").trim();
+
+    if (!full_name) return { error: { row: rowNum, email, reason: "Full name is required" } };
+    if (!email || !isValidEmail(email)) return { error: { row: rowNum, email, reason: "Valid email is required" } };
+
+    const normalizedEmail = email.toLowerCase();
+    if (seenEmails.has(normalizedEmail)) {
+        return { error: { row: rowNum, email, reason: "Duplicate email in CSV file" } };
+    }
+    seenEmails.add(normalizedEmail);
+
+    if (!mobile) return { error: { row: rowNum, email, reason: "Mobile number is required" } };
+    if (!joining_date || !isValidDate(joining_date)) {
+        return { error: { row: rowNum, email, reason: "Joining date must be YYYY-MM-DD" } };
+    }
+    if (!password || password.length < 8) {
+        return {
+            error: {
+                row: rowNum,
+                email,
+                reason: "Password (or default password) must be at least 8 characters"
+            }
+        };
+    }
+
+    return {
+        parsed: {
+            row: rowNum,
+            full_name,
+            email,
+            mobile,
+            joining_date,
+            password,
+            batch_name,
+            batch_id_raw
+        }
+    };
+};
+
+// ==========================================
+// 8. Bulk import learners from CSV
+// ==========================================
+const bulkImportLearners = async (req, res) => {
+    const csvText = req.file ? req.file.buffer.toString("utf8") : req.body?.csv;
+    const defaultBatchIdRaw = req.body?.batch_id ? String(req.body.batch_id).trim() : "";
+    const defaultPassword = req.body?.default_password ? String(req.body.default_password) : "";
+    const defaultAssignedFrom = req.body?.assigned_from ? String(req.body.assigned_from).trim() : "";
+
+    if (!csvText || !String(csvText).trim()) {
+        return res.status(400).json({ message: "CSV file or CSV text is required" });
+    }
+    if (defaultBatchIdRaw && !isPositiveId(defaultBatchIdRaw)) {
+        return res.status(400).json({ message: "Invalid batch_id" });
+    }
+    if (defaultPassword && defaultPassword.length < 8) {
+        return res.status(400).json({ message: "Default password must be at least 8 characters" });
+    }
+    if (defaultAssignedFrom && !isValidDate(defaultAssignedFrom)) {
+        return res.status(400).json({ message: "Assigned From date must be in YYYY-MM-DD format" });
+    }
+
+    const { rows } = parseCsv(csvText);
+    if (rows.length === 0) {
+        return res.status(400).json({ message: "CSV contains no learner rows" });
+    }
+    if (rows.length > 500) {
+        return res.status(400).json({ message: "Maximum 500 learners allowed per CSV upload" });
+    }
+
+    const seenEmails = new Set();
+    const errors = [];
+    const candidates = [];
+    for (const rawRow of rows) {
+        const result = validateImportRow(rawRow, defaultPassword, seenEmails);
+        if (result.error) errors.push(result.error);
+        else candidates.push(result.parsed);
+    }
+
+    try {
+        const [activeBatches] = await db.execute(
+            "SELECT batch_id, batch_name FROM batches WHERE status = 'Active'"
+        );
+        const batchById = new Map(activeBatches.map((b) => [Number(b.batch_id), b]));
+        const batchByName = new Map(
+            activeBatches.map((b) => [String(b.batch_name).trim().toLowerCase(), b])
+        );
+
+        let defaultBatchId = null;
+        if (defaultBatchIdRaw) {
+            if (!batchById.has(Number(defaultBatchIdRaw))) {
+                return res.status(404).json({ message: "Selected active batch not found" });
+            }
+            defaultBatchId = Number(defaultBatchIdRaw);
+        }
+
+        const resolvedRows = [];
+        for (const item of candidates) {
+            let batchId = defaultBatchId;
+            if (item.batch_id_raw) {
+                if (!isPositiveId(item.batch_id_raw) || !batchById.has(Number(item.batch_id_raw))) {
+                    errors.push({
+                        row: item.row,
+                        email: item.email,
+                        reason: `Active batch ID "${item.batch_id_raw}" not found`
+                    });
+                    continue;
+                }
+                batchId = Number(item.batch_id_raw);
+            } else if (item.batch_name) {
+                const matched = batchByName.get(item.batch_name.toLowerCase());
+                if (!matched) {
+                    errors.push({
+                        row: item.row,
+                        email: item.email,
+                        reason: `Active batch "${item.batch_name}" not found`
+                    });
+                    continue;
+                }
+                batchId = Number(matched.batch_id);
+            }
+            resolvedRows.push({
+                ...item,
+                batch_id: batchId,
+                assigned_from: defaultAssignedFrom || item.joining_date
+            });
+        }
+
+        if (resolvedRows.length > 0) {
+            const emailList = resolvedRows.map((item) => item.email);
+            const placeholders = emailList.map(() => "?").join(", ");
+            const [existingUsers] = await db.execute(
+                `SELECT email FROM users WHERE email IN (${placeholders})`,
+                emailList
+            );
+            const existingSet = new Set(existingUsers.map((u) => String(u.email).toLowerCase()));
+            for (const item of resolvedRows) {
+                if (existingSet.has(item.email.toLowerCase())) {
+                    errors.push({
+                        row: item.row,
+                        email: item.email,
+                        reason: "Email already registered"
+                    });
+                }
+            }
+        }
+
+        if (errors.length > 0) {
+            errors.sort((a, b) => a.row - b.row);
+            return res.status(400).json({
+                message: `${errors.length} row(s) failed validation. Fix the CSV and try again.`,
+                errors
+            });
+        }
+
+        const prepared = [];
+        for (const item of resolvedRows) {
+            const passwordHash = await bcrypt.hash(item.password, 10);
+            prepared.push({ ...item, passwordHash });
+        }
+
+        let connection;
+        const imported = [];
+        try {
+            connection = await db.getConnection();
+            await connection.beginTransaction();
+
+            for (const item of prepared) {
+                const [userResult] = await connection.execute(
+                    `INSERT INTO users (email, password_hash, role)
+                     VALUES (?, ?, 'learner')`,
+                    [item.email, item.passwordHash]
+                );
+                const [learnerResult] = await connection.execute(
+                    `INSERT INTO learners (user_id, full_name, mobile, joining_date)
+                     VALUES (?, ?, ?, ?)`,
+                    [userResult.insertId, item.full_name, item.mobile, item.joining_date]
+                );
+
+                if (item.batch_id) {
+                    await connection.execute(
+                        `INSERT INTO learner_batches (learner_id, batch_id, assigned_from)
+                         VALUES (?, ?, ?)`,
+                        [learnerResult.insertId, item.batch_id, item.assigned_from]
+                    );
+                }
+
+                imported.push({
+                    learner_id: learnerResult.insertId,
+                    user_id: userResult.insertId,
+                    full_name: item.full_name,
+                    email: item.email,
+                    batch_id: item.batch_id
+                });
+            }
+
+            await connection.commit();
+        } catch (txError) {
+            if (connection) await connection.rollback();
+            throw txError;
+        } finally {
+            if (connection) connection.release();
+        }
+
+        const assignedCount = imported.filter((row) => row.batch_id).length;
+        res.status(201).json({
+            message: `Imported ${imported.length} learner(s)${assignedCount ? ` (${assignedCount} assigned to batch)` : ""}`,
+            imported_count: imported.length,
+            assigned_count: assignedCount,
+            learners: imported
+        });
+    } catch (error) {
+        console.error("Bulk Import Learners Error:", error);
+        res.status(500).json({ message: "Failed to import learners from CSV" });
+    }
+};
+
+const removeLearnersInTransaction = async (connection, rawIds) => {
+    const learnerIds = [...new Set(rawIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+    if (learnerIds.length === 0) return { deletedCount: 0, learners: [] };
+
+    const placeholders = learnerIds.map(() => "?").join(", ");
+    const [existing] = await connection.execute(
+        `SELECT l.learner_id, l.user_id, l.full_name
+         FROM learners l
+         JOIN users u ON l.user_id = u.user_id
+         WHERE l.learner_id IN (${placeholders}) AND u.role = 'learner'`,
+        learnerIds
+    );
+    if (existing.length === 0) return { deletedCount: 0, learners: [] };
+
+    const foundLearnerIds = existing.map((row) => row.learner_id);
+    const foundUserIds = existing.map((row) => row.user_id);
+    const lPlaceholders = foundLearnerIds.map(() => "?").join(", ");
+    const uPlaceholders = foundUserIds.map(() => "?").join(", ");
+
+    await connection.execute(
+        `DELETE FROM attendance_audit_logs
+         WHERE attendance_id IN (
+             SELECT attendance_id FROM attendance WHERE learner_id IN (${lPlaceholders})
+         )`,
+        foundLearnerIds
+    );
+    await connection.execute(
+        `DELETE FROM attendance WHERE learner_id IN (${lPlaceholders})`,
+        foundLearnerIds
+    );
+    await connection.execute(
+        `DELETE FROM leave_approvals
+         WHERE leave_id IN (
+             SELECT leave_id FROM leave_applications WHERE learner_id IN (${lPlaceholders})
+         )`,
+        foundLearnerIds
+    );
+    await connection.execute(
+        `DELETE FROM leave_applications WHERE learner_id IN (${lPlaceholders})`,
+        foundLearnerIds
+    );
+    await connection.execute(
+        `DELETE FROM learner_batches WHERE learner_id IN (${lPlaceholders})`,
+        foundLearnerIds
+    );
+    await connection.execute(
+        `DELETE FROM learners WHERE learner_id IN (${lPlaceholders})`,
+        foundLearnerIds
+    );
+    await connection.execute(
+        `DELETE FROM notifications WHERE user_id IN (${uPlaceholders})`,
+        foundUserIds
+    );
+    await connection.execute(
+        `DELETE FROM password_reset_tokens WHERE user_id IN (${uPlaceholders})`,
+        foundUserIds
+    );
+    await connection.execute(
+        `DELETE FROM users WHERE user_id IN (${uPlaceholders}) AND role = 'learner'`,
+        foundUserIds
+    );
+
+    return { deletedCount: existing.length, learners: existing };
+};
+
+// ==========================================
+// 9. Delete a single learner
+// ==========================================
+const deleteLearner = async (req, res) => {
+    if (!isPositiveId(req.params.id)) {
+        return res.status(400).json({ message: "Invalid learner ID" });
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+
+        const { deletedCount, learners } = await removeLearnersInTransaction(connection, [req.params.id]);
+        if (deletedCount === 0) {
+            await connection.rollback();
+            return res.status(404).json({ message: "Learner not found" });
+        }
+
+        await connection.commit();
+        res.status(200).json({
+            message: `Learner ${learners[0].full_name} removed successfully`,
+            deleted_count: deletedCount
+        });
+    } catch (error) {
+        if (connection) await connection.rollback();
+        console.error("Delete Learner Error:", error);
+        res.status(500).json({ message: "Failed to delete learner" });
+    } finally {
+        if (connection) connection.release();
+    }
+};
+
+// ==========================================
+// 10. Bulk delete learners
+// ==========================================
+const bulkDeleteLearners = async (req, res) => {
+    const learnerIds = req.body?.learner_ids;
+    if (!Array.isArray(learnerIds) || learnerIds.length === 0) {
+        return res.status(400).json({ message: "Select at least one learner to delete" });
+    }
+    if (learnerIds.length > 500) {
+        return res.status(400).json({ message: "Maximum 500 learners can be deleted at once" });
+    }
+    if (learnerIds.some((id) => !isPositiveId(id))) {
+        return res.status(400).json({ message: "All learner_ids must be positive integers" });
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+
+        const { deletedCount } = await removeLearnersInTransaction(connection, learnerIds);
+        if (deletedCount === 0) {
+            await connection.rollback();
+            return res.status(404).json({ message: "No matching learners found" });
+        }
+
+        await connection.commit();
+        res.status(200).json({
+            message: `Removed ${deletedCount} learner(s) successfully`,
+            deleted_count: deletedCount
+        });
+    } catch (error) {
+        if (connection) await connection.rollback();
+        console.error("Bulk Delete Learners Error:", error);
+        res.status(500).json({ message: "Failed to delete selected learners" });
+    } finally {
+        if (connection) connection.release();
+    }
+};
+
 // ==========================================
 // Export all learner controllers
 // ==========================================
@@ -571,5 +934,8 @@ module.exports = {
     updateLearner,
     updateLearnerStatus,
     transferLearner,
-    getLearnerAssignments
+    getLearnerAssignments,
+    bulkImportLearners,
+    deleteLearner,
+    bulkDeleteLearners
 };

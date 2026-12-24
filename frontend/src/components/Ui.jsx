@@ -175,10 +175,20 @@ function extractSortText(cell) {
   return "";
 }
 
-export function Table({ columns, rows, empty = "No records found", loading = false, pageSize = 10, sortable = true }) {
+export function Table({
+  columns,
+  rows,
+  empty = "No records found",
+  loading = false,
+  pageSize = 10,
+  sortable = true,
+  showRowNumbers = false
+}) {
   const [sortCol, setSortCol] = useState(null);
   const [sortDir, setSortDir] = useState("asc");
   const [page, setPage] = useState(1);
+  const rowNumberInsertIdx = columns.length > 0 && typeof columns[0] !== "string" ? 1 : 0;
+  const totalCols = columns.length + (showRowNumbers ? 1 : 0);
 
   const toggleSort = (colIndex) => {
     if (!sortable) return;
@@ -219,11 +229,13 @@ export function Table({ columns, rows, empty = "No records found", loading = fal
         <table>
           <thead>
             <tr>
+              {showRowNumbers && rowNumberInsertIdx === 0 && <th key="sno">S.No</th>}
               {columns.map((column, colIdx) => {
-                const isAction = /^(action|actions)$/i.test(column);
+                const isAction = typeof column !== "string" || /^(action|actions)$/i.test(column);
                 const canSort = sortable && !isAction;
+                const colKey = typeof column === "string" ? column : `col-${colIdx}`;
                 return (
-                  <th key={column}>
+                  <th key={colKey}>
                     {canSort ? (
                       <button
                         type="button"
@@ -240,15 +252,21 @@ export function Table({ columns, rows, empty = "No records found", loading = fal
                     )}
                   </th>
                 );
-              })}
+              }).reduce((acc, thEl, colIdx) => {
+                acc.push(thEl);
+                if (showRowNumbers && rowNumberInsertIdx === colIdx + 1) {
+                  acc.push(<th key="sno">S.No</th>);
+                }
+                return acc;
+              }, [])}
             </tr>
           </thead>
           <tbody>
             {loading ? (
               Array.from({ length: 4 }).map((_, rIdx) => (
                 <tr key={`skel-${rIdx}`}>
-                  {columns.map((col) => (
-                    <td key={`${rIdx}-${col}`}>
+                  {Array.from({ length: totalCols }).map((_u, cIdx) => (
+                    <td key={`${rIdx}-${cIdx}`}>
                       <div className="skeleton-line skeleton-shimmer" />
                     </td>
                   ))}
@@ -257,14 +275,23 @@ export function Table({ columns, rows, empty = "No records found", loading = fal
             ) : pagedRows.length ? (
               pagedRows.map((row, index) => (
                 <tr key={startIdx + index}>
+                  {showRowNumbers && rowNumberInsertIdx === 0 && (
+                    <td key="sno-cell">{startIdx + index + 1}</td>
+                  )}
                   {row.map((cell, cellIndex) => (
                     <td key={cellIndex}>{cell}</td>
-                  ))}
+                  )).reduce((acc, tdEl, cellIndex) => {
+                    acc.push(tdEl);
+                    if (showRowNumbers && rowNumberInsertIdx === cellIndex + 1) {
+                      acc.push(<td key="sno-cell">{startIdx + index + 1}</td>);
+                    }
+                    return acc;
+                  }, [])}
                 </tr>
               ))
             ) : (
               <tr>
-                <td colSpan={columns.length} className="empty">
+                <td colSpan={totalCols} className="empty">
                   {empty}
                 </td>
               </tr>

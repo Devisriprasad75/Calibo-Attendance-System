@@ -5,6 +5,7 @@ const attendanceController = require("../controllers/attendanceController");
 const batchController = require("../controllers/batchController");
 const leaveController = require("../controllers/leaveController");
 const reportController = require("../controllers/reportController");
+const learnerController = require("../controllers/learnerController");
 
 const createMockRes = () => {
     const res = { statusCode: 200, body: null, headers: {} };
@@ -197,4 +198,101 @@ test("getDailyAttendance returns holiday metadata when date is a holiday", async
     );
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.holiday?.holiday_name, "Christmas Day");
+});
+
+test("bulkImportLearners rejects duplicate emails in CSV before DB insert", async (t) => {
+    t.mock.method(db, "execute", async (sql) => {
+        if (sql.includes("FROM batches")) return [[{ batch_id: 1, batch_name: "AI Academy Batch-1" }]];
+        if (sql.includes("FROM users")) return [[]];
+        return [[]];
+    });
+
+    const res = createMockRes();
+    await learnerController.bulkImportLearners(
+        {
+            user: { user_id: 1, role: "admin" },
+            body: {
+                default_password: "Password@123",
+                csv: [
+                    "full_name,email,mobile,joining_date",
+                    "Aarav,dup@calibo.com,9000000001,2026-12-24",
+                    "Neha,dup@calibo.com,9000000002,2026-12-24"
+                ].join("\n")
+            }
+        },
+        res
+    );
+
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.errors.length, 1);
+    assert.match(res.body.errors[0].reason, /Duplicate email/i);
+});
+
+test("bulkImportLearners imports valid CSV rows and assigns batch", async (t) => {
+    let nextId = 10;
+    const executedSql = [];
+    t.mock.method(db, "execute", async (sql) => {
+        if (sql.includes("FROM batches")) return [[{ batch_id: 1, batch_name: "AI Academy Batch-1" }]];
+        if (sql.includes("FROM users")) return [[]];
+        return [[]];
+    });
+    const conn = createConnectionStub(async (sql) => {
+        executedSql.push(sql);
+        nextId += 1;
+        return [{ insertId: nextId }];
+    });
+    t.mock.method(db, "getConnection", async () => conn);
+
+    const res = createMockRes();
+    await learnerController.bulkImportLearners(
+        {
+            user: { user_id: 1, role: "admin" },
+            body: {
+                batch_id: "1",
+                default_password: "Password@123",
+                csv: [
+                    "full_name,email,mobile,joining_date",
+                    "Aarav Mehta,aarav@calibo.com,9000000001,2026-12-24",
+                    "Neha Verma,neha@calibo.com,9000000002,2026-12-24"
+                ].join("\n")
+            }
+        },
+        res
+    );
+
+    assert.equal(res.statusCode, 201);
+    assert.equal(res.body.imported_count, 2);
+    assert.equal(res.body.assigned_count, 2);
+    assert.equal(executedSql.filter((s) => s.includes("INSERT INTO learner_batches")).length, 2);
+});
+
+test("deleteLearner rejects invalid learner ID with 400", async () => {
+    const res = createMockRes();
+    await learnerController.deleteLearner({ params: { id: "abc" } }, res);
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /Invalid learner ID/i);
+});
+
+test("bulkDeleteLearners removes dependent rows in FK-safe order inside transaction", async (t) => {
+    const executedSql = [];
+    const conn = createConnectionStub(async (sql) => {
+        executedSql.push(sql);
+        if (sql.includes("FROM learners l")) {
+            return [[
+                { learner_id: 16, user_id: 116, full_name: "Sneha Patel" },
+                { learner_id: 17, user_id: 117, full_name: "Vikram Rao" }
+            ]];
+        }
+        return [{ affectedRows: 2 }];
+    });
+    t.mock.method(db, "getConnection", async () => conn);
+
+    const res = createMockRes();
+    await learnerController.bulkDeleteLearners({ body: { learner_ids: [16, 17] } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.deleted_count, 2);
+    assert.ok(executedSql.some((s) => s.includes("DELETE FROM attendance_audit_logs")));
+    assert.ok(executedSql.some((s) => s.includes("DELETE FROM learner_batches")));
+    assert.ok(executedSql.some((s) => s.includes("DELETE FROM learners WHERE learner_id")));
+    assert.ok(executedSql.some((s) => s.includes("DELETE FROM users WHERE user_id")));
 });

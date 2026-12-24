@@ -1532,6 +1532,56 @@ td {
   color: var(--info);
 }
 
+.csv-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-alt, #f8fafc);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.muted-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.import-errors {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--danger-bg);
+  border: 1px solid #fecdd3;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.import-errors ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.panel-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.row-checkbox {
+  width: 16px !important;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent, #4f46e5);
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1120px) {
   .two-column,
